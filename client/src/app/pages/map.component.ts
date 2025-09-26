@@ -34,12 +34,35 @@ const TILE_LAYERS = {
 @Component({
   selector: 'app-map',
   standalone: true,
-  template: `<div id="map" class="map-container"></div>`,
+  template: `
+    <div class="map-stage">
+      <div id="map" class="map-container"></div>
+      <div class="control-panel">
+        <div class="layer-toggle">
+          <button
+            class="toggle-btn"
+            [class.active]="activeBase === 'osm'"
+            (click)="selectBaseLayer('osm')"
+            type="button"
+          >Схема</button>
+          <button
+            class="toggle-btn"
+            [class.active]="activeBase === 'esri'"
+            (click)="selectBaseLayer('esri')"
+            type="button"
+          >Спутник</button>
+        </div>
+      </div>
+    </div>
+  `,
   styleUrl: './map.component.less'
 })
 export class MapComponent implements AfterViewInit, OnDestroy {
   private map: L.Map | null = null;
   private readonly mapContainerId = 'map';
+  private baseLayers: { [key: string]: L.TileLayer } = {};
+  private currentBase: L.TileLayer | null = null;
+  activeBase: 'osm' | 'esri' = 'osm';
 
   ngAfterViewInit(): void {
     this.initMap();
@@ -48,9 +71,9 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   private initMap(): void {
     try {
       this.map = L.map(this.mapContainerId, MAP_CONFIG);
-      const baseLayers = this.createBaseLayers();
-      this.setupTileLayers(baseLayers);
-      this.setupControls(baseLayers);
+      this.baseLayers = this.createBaseLayers();
+      this.setupTileLayers(this.baseLayers);
+      this.setupControls();
     } catch (error) {
       console.error('Ошибка инициализации карты:', error);
     }
@@ -60,7 +83,8 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     if (!this.map) return;
 
     // Добавляем первый слой по умолчанию
-    baseLayers[TILE_LAYERS.osm.label].addTo(this.map);
+    this.currentBase = baseLayers[TILE_LAYERS.osm.label].addTo(this.map);
+    this.activeBase = 'osm';
   }
 
   private createBaseLayers(): { [key: string]: L.TileLayer } {
@@ -70,14 +94,24 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     };
   }
 
-  private setupControls(baseLayers: { [key: string]: L.TileLayer }): void {
+  private setupControls(): void {
     if (!this.map) return;
-
-    // Добавляем переключатель слоев
-    L.control.layers(baseLayers, undefined, { position: 'topright' }).addTo(this.map);
-
     // Настраиваем атрибуцию
     this.map.attributionControl?.setPrefix(MAP_CONFIG.attributionPrefix);
+  }
+
+  selectBaseLayer(key: 'osm' | 'esri'): void {
+    if (!this.map) return;
+    const label = key === 'osm' ? TILE_LAYERS.osm.label : TILE_LAYERS.esri.label;
+    const nextLayer = this.baseLayers[label];
+    if (!nextLayer) return;
+
+    if (this.currentBase) {
+      this.map.removeLayer(this.currentBase);
+    }
+    nextLayer.addTo(this.map);
+    this.currentBase = nextLayer;
+    this.activeBase = key;
   }
 
   ngOnDestroy(): void {
